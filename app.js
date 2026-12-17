@@ -2,8 +2,8 @@
 // Set verified and armed to null until those steps have actually passed on this VM.
 const rental = {
  launch:'2026-12-17T11:12:32.718Z',
- verified:null,
- armed:null,
+ verified:'2026-12-17T11:55:36Z',
+ armed:'2026-12-17T11:56:12Z',
  cutoff:'2026-12-19T13:12:32Z',
  end:'2026-12-19T17:12:32.718Z',
  pricePerHour:0.53,
@@ -220,7 +220,9 @@ $('statusButton').onclick=()=>{
  const windowText=now>=cutoff?'The request window ended at '+localTime(cutoff)+'.':
   !started?'Automatic registration is awaiting setup.':
   stats.sponsored?'Sponsorship has been confirmed.':'One sponsorship request was authorized before '+localTime(cutoff)+'.';
- dialog('Automatic registration','<p>'+safe(history+windowText)+'</p><p>The queue counts miners awaiting calibration. Sponsorship also needs a free position. Positions still count toward the limit while their stake is unbonding.</p><p>The worker checks the GPU, HTTPS endpoint and sponsorship limits before submitting. An opening can close before the request arrives.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
+ const projection=started && !stats.sponsored && now<cutoff
+  ? '<p>At the block speeds measured on 17 Dec, 76 positions could become eligible for withdrawal on 18 Dec and another 157 on 19 Dec. A sponsor must withdraw before a position becomes available. Timing can change.</p>':'';
+ dialog('Automatic registration','<p>'+safe(history+windowText)+'</p><p>The queue counts miners awaiting calibration. Sponsorship also needs a free position. Positions still count toward the limit while their stake is unbonding.</p>'+projection+'<p>The worker checks the GPU, HTTPS endpoint and sponsorship limits before submitting. An opening can close before the request arrives.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
 };
 all('.metric').forEach((b,i)=>b.onclick=()=>{
  const info=[
