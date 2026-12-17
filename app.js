@@ -1,16 +1,40 @@
 'use strict';
+// Set verified and armed to null until those steps have actually passed on this VM.
+const rental = {
+ launch:'2026-12-17T11:12:32.718Z',
+ verified:null,
+ armed:null,
+ cutoff:'2026-12-19T13:12:32Z',
+ end:'2026-12-19T17:12:32.718Z',
+ pricePerHour:0.53,
+ miner:'Miner 02',gpu:'RTX A6000',memory:'48 GB',model:'Qwen3-8B',
+ pollText:'Checks every 5 seconds, every 2 near refresh'
+};
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const icon = id => '<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const minute = 60000, hour=60*minute;
-const launch=Date.parse('2026-12-17T05:56:17.619Z'), end=launch+8*hour;
-const armed=Date.parse('2026-12-17T07:02:30Z'), cutoff=Date.parse('2026-12-17T09:56:00Z');
+const {pricePerHour,miner,gpu,memory,model,pollText}=rental;
+const launch=Date.parse(rental.launch),end=Date.parse(rental.end),cutoff=Date.parse(rental.cutoff);
+const verified=Date.parse(rental.verified),armed=Date.parse(rental.armed);
+const duration=(end-launch)/hour, reserve=Math.floor((end-cutoff)/minute);
+const money=value=>'$'+value.toFixed(2);
 const pad = n => String(n).padStart(2,'0');
 const stamp = (ms,sec=false) => new Date(ms+2*hour).toISOString().slice(11,sec?19:16);
-const dateStamp = ms => new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'Africa/Johannesburg'})+' · '+stamp(ms);
+const shortDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'Africa/Johannesburg'});
+const dateStamp = ms => shortDate.format(ms)+' · '+stamp(ms);
+const localTime = ms => stamp(ms)+' SAST on '+shortDate.format(ms);
+const clock = seconds => {
+ const hours=Math.floor(seconds/3600), mins=pad(Math.floor(seconds/60)%60);
+ if(hours>=24)return Math.floor(hours/24)+'d '+pad(hours%24)+':'+mins;
+ return pad(hours)+':'+mins+':'+pad(seconds%60);
+};
+const activityStamp = ms => (shortDate.format(ms)===shortDate.format(Date.now())?'':shortDate.format(ms)+'<br>')+stamp(ms,true);
 const integer = n => Number(n).toLocaleString('en-US');
 const safe = s => String(s).replace(/[<>&'"]/g, x=>({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&#39;','"':'&quot;'}[x]));
 const valid = x => typeof x==='number' && Number.isFinite(x) && x>=0;
+document.querySelector('.rig').innerHTML=safe(gpu)+' <span>·</span> '+safe(memory);
+document.querySelector('.kicker').innerHTML='<span class="slashes">///</span> '+safe(miner.toUpperCase())+' <span class="sep">/</span> '+safe(model.toUpperCase());
 const lines = [
  ['coin','FLOP earned','<ellipse cx="10" cy="6" rx="8" ry="3"/><path d="M2 6v5c0 2 3.5 3 7 3M18 6v3M2 11v5q0 3 8 3"/><circle cx="16.5" cy="15.5" r="5.5"/>'],
  ['sessionsTotal','Sessions','<path d="M3 4h15v11H9l-5 4v-4H3zM21 9v10h-3v3l-4-3h-2M7 9h7"/>'],
@@ -41,10 +65,12 @@ const fresh = ()=>liveOK && Date.now()-gateTime<=180000;
 const positionsFull = ()=>gate?.status==='positions_full';
 const status = () => {
  const now=Date.now(), active=stats.registered===true, funded=stats.sponsored===true;
+ if(now<launch)return ['PENDING','The scheduled GPU rental has yet to start.','Rental details',true];
  if(now>=end)return ['OFFLINE','The scheduled GPU rental has ended.','Rental ended',true];
  if(active)return [stats.paid>0?'EARNING':'REGISTERED',stats.paid>0?'Paid compute sessions recorded on Testnet.':'Miner registration confirmed on Testnet.','Registered',false];
  if(funded)return ['SPONSORED','Sponsorship confirmed. Checking registration.','Sponsored',false];
  if(now>=cutoff)return ['CLOSED','The automatic request window has ended.','Window closed',true];
+ if(!(armed<=now))return ['SETUP','Waiting for the worker to finish setup.','Setup pending',true];
  if(!stats.asOf)return ['SYNCING','Checking the latest miner records…','Checking',true];
  if(stats.sponsored===null && stats.registered===null)return ['CHECKING','Miner records are temporarily unavailable.','Check status',true];
  if(fresh() && gateOpen)return ['SLOT OPEN','Sponsorship available at the last check.','Gate open',false];
@@ -55,11 +81,11 @@ const status = () => {
  return ['STANDBY','Waiting for an automatic sponsorship slot.','Auto-registration',false]
 };
 function tick(){
- const now=Date.now(),secs=Math.max(0,Math.ceil((end-now)/1000));
- $('left').textContent=[Math.floor(secs/3600),Math.floor(secs/60)%60,secs%60].map(pad).join(':');
- $('leftSub').textContent=(now<end?'Ends ':'Ended ')+stamp(end)+' SAST';
- $('cost').textContent='$'+(Math.max(0,Math.min(now,end)-launch)/hour*.53).toFixed(2);
- $('costSub').textContent='$0.53 / hour · estimated';
+ const now=Date.now(),elapsed=Math.max(0,Math.min(now,end)-launch);
+ $('left').textContent=clock(Math.ceil((end-launch-elapsed)/1000));
+ $('leftSub').textContent=(now<end?'Ends ':'Ended ')+dateStamp(end)+' SAST';
+ $('cost').textContent=money(elapsed/hour*pricePerHour);
+ $('costSub').textContent=money(pricePerHour)+' / hour · estimated';
  const [title,desc,action,off]=status();
  $('headline').textContent=title;$('headline').classList.toggle('long',title.length>8);
  $('heroText').textContent=desc;$('stateText').textContent=action;$('statusButton').classList.toggle('off',off);
@@ -96,8 +122,8 @@ function drawData(){
   (note?'<small class="meta">'+safe(note)+'</small>':'')+'</div>'
  ).join(''):'<p class="empty">Checking the sponsor’s latest readings…</p>';
  $('steps').innerHTML=[
-  ['GPU preflight','RTX A6000 · Qwen3-8B verified','green'],
-  ['Sponsorship',s.sponsored?'Confirmed':!fresh()?'Reading unavailable':gateOpen?'Available at the last check':positionsFull()?'All sponsor positions in use':m.automatic.reason==='auto_miner_stake_full'?'Automatic stake limit reached':'Waiting for an opening',s.sponsored?'green':'pink'],
+  ['GPU preflight',verified<=Date.now()?gpu+' · '+model+' verified':'Awaiting verification',verified<=Date.now()?'green':'purple'],
+  ['Sponsorship',s.sponsored?'Confirmed':Date.now()>=cutoff?'Request window ended':!fresh()?'Reading unavailable':gateOpen?'Available at the last check':positionsFull()?'All sponsor positions in use':m.automatic.reason==='auto_miner_stake_full'?'Automatic stake limit reached':'Waiting for an opening',s.sponsored?'green':'pink'],
   ['Registration',s.registered===true?'Active on Testnet':s.registered===false?'No active registration':'Unverified',s.registered?'green':'purple'],
   ['Calibration',s.calibration?String(s.calibration):'No confirmed result',s.calibration?'cyan':'purple']
  ].map(([a,b,c])=>'<div class="step"><svg class="'+c+'"><use href="#star"/></svg><div><strong>'+a+'</strong><small>'+safe(b)+'</small></div></div>').join('');
@@ -111,16 +137,20 @@ function drawData(){
  tick();drawChart();
 }
 function eventRows(limit){
- const events=[[launch,'GPU online','RTX A6000 · 48 GB','bolt','cyan'],[Date.parse('2026-12-17T06:39:15Z'),'Model verified','Qwen3-8B passed inference checks','stack','green'],[armed,'Registration armed','20-second availability checks','bolt','green']];
- if(Date.now()>=cutoff)events.push([cutoff,'Request window ended','Scheduled cutoff for this VM','clock','purple']);
- if(Date.now()>=end)events.push([end,'Rental deadline','Eight-hour runtime limit','clock','pink']);
+ const events=[
+  [launch,'GPU online',gpu+' · '+memory,'bolt','cyan'],
+  [verified,'Model verified',model+' passed inference checks','stack','green'],
+  [armed,'Registration armed',pollText,'bolt','green'],
+  [cutoff,'Request window ended','Scheduled cutoff for this VM','clock','purple'],
+  [end,'Rental deadline',duration+'-hour runtime limit','clock','pink']
+ ].filter(([time])=>time<=Date.now());
  for(let i=1;i<series.length;i++){
    const [t,,open]=series[i];if(t*1000<launch||series[i-1][2]===open)continue;
    events.push([t*1000,open?'Sponsorship opened':'Sponsorship closed',open?'Automatic slots detected':'Automatic slots unavailable','pulse',open?'green':'pink']);
  }
  if(stats.sponsored)events.push([Date.parse(stats.asOf),'Sponsor confirmed','Verified at this snapshot','star','green']);
  for(const r of stats.latest||[])events.push([Date.parse(r.at),'Session '+safe(r.status),Number(r.paid).toFixed(4)+' Test FLOP paid','stack','cyan']);
- return events.sort((a,b)=>b[0]-a[0]).slice(0,limit).map(([t,title,desc,glyph,col])=>'<li class="event"><span class="bubble '+col+'">'+icon(glyph)+'</span><div><strong>'+title+'</strong><small>'+desc+'</small></div><span class="stamp" title="'+dateStamp(t)+' SAST">'+stamp(t,true)+'</span></li>').join('')
+ return events.sort((a,b)=>b[0]-a[0]).slice(0,limit).map(([t,title,desc,glyph,col])=>'<li class="event"><span class="bubble '+col+'">'+icon(glyph)+'</span><div><strong>'+title+'</strong><small>'+safe(desc)+'</small></div><span class="stamp" title="'+dateStamp(t)+' SAST">'+activityStamp(t)+'</span></li>').join('')
 }
 let cursor=0,graph;
 function drawChart(){
@@ -184,15 +214,22 @@ $('closeDialog').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}};
 $('more').onclick=()=>dialog('Activity · SAST','<ol>'+eventRows(40)+'</ol>');
 $('about').onclick=()=>dialog('Data sources','<p><a target="_blank" rel="noopener" href="https://faucet.flop.network/limits">FLOP sponsorship limits ↗</a> update here every 20 seconds while this page is visible. The chart combines observed changes with sampled readings. Very short openings can be missed.</p><p><a target="_blank" rel="noopener" href="https://testnet.flopscan.io/">FLOPscan Testnet ↗</a> supplies miner registration, sessions and paid totals. Miner snapshots are scheduled every 15 minutes during the trial. GitHub scheduling and caching can add delay.</p><p>Times are South African Standard Time (UTC+2). Rental figures are estimates based on the scheduled run. Test FLOP have no guaranteed conversion value.</p>');
-$('statusButton').onclick=()=>dialog('Automatic registration','<p>Miner 02 was armed at 09:02 SAST on 17 December. The server can submit one sponsorship request before 11:56 SAST.</p><p>The queue counts miners awaiting calibration. Sponsorship also needs a free position. Positions still count toward the limit while their stake is unbonding.</p><p>The worker checks the GPU, HTTPS endpoint and sponsorship limits before submitting. An opening can close before the request arrives.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
+$('statusButton').onclick=()=>{
+ const now=Date.now(), started=armed<=now;
+ const history=started?miner+' was armed at '+localTime(armed)+'. '+pollText+'. ':'';
+ const windowText=now>=cutoff?'The request window ended at '+localTime(cutoff)+'.':
+  !started?'Automatic registration is awaiting setup.':
+  stats.sponsored?'Sponsorship has been confirmed.':'One sponsorship request was authorized before '+localTime(cutoff)+'.';
+ dialog('Automatic registration','<p>'+safe(history+windowText)+'</p><p>The queue counts miners awaiting calibration. Sponsorship also needs a free position. Positions still count toward the limit while their stake is unbonding.</p><p>The worker checks the GPU, HTTPS endpoint and sponsorship limits before submitting. An opening can close before the request arrives.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
+};
 all('.metric').forEach((b,i)=>b.onclick=()=>{
  const info=[
   ['Test FLOP earned','Only payments recorded as paid on settled compute channels are included. The total excludes the sponsor’s stake, operating funds and any future airdrop.'],
   ['Compute sessions','View the Sessions tab for recent compute channels, settlement status and the amount paid. Private tests do not count as sessions.'],
-  ['Estimated GPU spend','The RTX A6000 costs $0.53 per hour. Estimated cost uses elapsed time since 07:56 SAST on 17 December, capped at $4.24. Early termination or billing adjustments can change the final charge.'],
-  ['Rental deadline','The eight-hour VM runs from 07:56 to 15:56 SAST on 17 December 2026. The registration cutoff is 11:56 SAST, allowing four hours for calibration and serving.']
+  ['Estimated GPU spend','The '+gpu+' costs '+money(pricePerHour)+' per hour. Estimated cost uses elapsed time since '+localTime(launch)+', capped at '+money(duration*pricePerHour)+'. Early termination or billing adjustments can change the final charge.'],
+  ['Rental deadline','The '+duration+'-hour rental runs from '+localTime(launch)+' to '+localTime(end)+'. The registration cutoff is '+localTime(cutoff)+', allowing '+Math.floor(reserve/60)+'h'+(reserve%60?' '+reserve%60+'m':'')+' for calibration and serving.']
  ]; if(i===1){history.pushState(null,'','#sessions');navigate();$('sessions').scrollIntoView({block:'nearest'});return}
- dialog(info[i][0],'<p>'+info[i][1]+'</p>');
+ dialog(info[i][0],'<p>'+safe(info[i][1])+'</p>');
 });
 $('trip').onclick=()=>{
  const on=document.body.classList.toggle('trip');
