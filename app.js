@@ -38,6 +38,7 @@ let stats={},gate=null,gateTime=0,range=24,series=[],lastPoll=0,liveOK=false;
 let browserPoints=[],busy=false,lastStats=0,gateOpen=false;
 try{browserPoints=JSON.parse(localStorage.getItem('queueV1'))||[];if(!Array.isArray(browserPoints))browserPoints=[]}catch{}
 const fresh = ()=>liveOK && Date.now()-gateTime<=180000;
+const positionsFull = ()=>gate?.status==='positions_full';
 const status = () => {
  const now=Date.now(), active=stats.registered===true, funded=stats.sponsored===true;
  if(now>=end)return ['OFFLINE','The scheduled GPU rental has ended.','Rental ended',true];
@@ -47,6 +48,10 @@ const status = () => {
  if(!stats.asOf)return ['SYNCING','Checking the latest miner records…','Checking',true];
  if(stats.sponsored===null && stats.registered===null)return ['CHECKING','Miner records are temporarily unavailable.','Check status',true];
  if(fresh() && gateOpen)return ['SLOT OPEN','Sponsorship available at the last check.','Gate open',false];
+ if(fresh() && positionsFull()){
+  const {used,max}=gate.capacity;
+  return ['STANDBY',integer(used)+' of '+integer(max)+' sponsor positions in use.','Auto-registration',false];
+ }
  return ['STANDBY','Waiting for an automatic sponsorship slot.','Auto-registration',false]
 };
 function tick(){
@@ -58,7 +63,7 @@ function tick(){
  const [title,desc,action,off]=status();
  $('headline').textContent=title;$('headline').classList.toggle('long',title.length>8);
  $('heroText').textContent=desc;$('stateText').textContent=action;$('statusButton').classList.toggle('off',off);
- $('gateText').innerHTML='<i></i>'+(fresh()?(gateOpen?'Gate open':'Gate closed'):'Last reading');
+ $('gateText').innerHTML='<i></i>'+(fresh()?(gateOpen?'Gate open':positionsFull()?'Positions full':'Gate closed'):'Last reading');
  $('gateText').classList.toggle('open',fresh() && gateOpen);
  $('updated').textContent=lastPoll?(fresh()?'Network checked '+stamp(lastPoll,true)+' SAST':'Network reading delayed')+'  ·  '+(stats.asOf?'Miner data '+dateStamp(Date.parse(stats.asOf)):'Miner data unavailable'):'Checking public data…';
 }
@@ -75,19 +80,24 @@ function drawData(){
  series=Array.from(new Map(history.map(row=>[row[0],row])).values()).sort((a,b)=>a[0]-b[0]);
  const depth=m?.automatic?.uncalibrated??series.at(-1)?.[1];
  $('depth').textContent=valid(depth)?depth:'—';
- $('depthMax').textContent='/ '+(m?.automatic?.max||200)+' miners';
+ $('depthMax').textContent=valid(m?.automatic?.max)?'/ '+integer(m.automatic.max)+' miners':' miners';
  $('netTime').textContent=fresh()?stamp(gateTime,true)+' SAST':'No fresh reading';
  const stake=m?.automatic?.stakeAtRisk;
  const capacity=m?[
-  ['Automatic queue',m.automatic.uncalibrated,m.automatic.max,'purple'],
-  ['Sponsor positions',m.capacity.used,m.capacity.max,'green'],
+  ['Awaiting calibration',m.automatic.uncalibrated,m.automatic.max,'purple'],
+  ['Sponsor positions',m.capacity.used,m.capacity.max,positionsFull()?'pink':'green',
+   valid(m.capacity.unbonding)?integer(m.capacity.unbonding)+' unbonding · included in positions used':''],
   ['New sponsorships today',m.dailyNewSponsorships.used,m.dailyNewSponsorships.limit,'cyan'],
   ['Automatic stake (FLOP)',stake?.usedFlop,stake?.limitFlop,'pink']
  ]:[];
- $('capacity').innerHTML=capacity.length?capacity.map(([label,v,max,col])=>'<div class="dataRow"><div><span>'+label+'</span><b>'+integer(v)+' / '+integer(max)+'</b></div><div class="meter '+col+'"><i style="width:'+Math.min(100,100*v/max)+'%"></i></div></div>').join(''):'<p class="empty">Checking the sponsor’s latest readings…</p>';
+ $('capacity').innerHTML=capacity.length?capacity.map(([label,v,max,col,note])=>
+  '<div class="dataRow"><div><span>'+label+'</span><b>'+integer(v)+' / '+integer(max)+'</b></div>'+
+  '<div class="meter '+col+'"><i style="width:'+Math.min(100,100*v/max)+'%"></i></div>'+
+  (note?'<small class="meta">'+safe(note)+'</small>':'')+'</div>'
+ ).join(''):'<p class="empty">Checking the sponsor’s latest readings…</p>';
  $('steps').innerHTML=[
   ['GPU preflight','RTX A6000 · Qwen3-8B verified','green'],
-  ['Sponsorship',s.sponsored?'Confirmed':!fresh()?'Reading unavailable':gateOpen?'Available at the last check':m.automatic.reason==='auto_miner_stake_full'?'Automatic stake limit reached':'Waiting for an opening',s.sponsored?'green':'pink'],
+  ['Sponsorship',s.sponsored?'Confirmed':!fresh()?'Reading unavailable':gateOpen?'Available at the last check':positionsFull()?'All sponsor positions in use':m.automatic.reason==='auto_miner_stake_full'?'Automatic stake limit reached':'Waiting for an opening',s.sponsored?'green':'pink'],
   ['Registration',s.registered===true?'Active on Testnet':s.registered===false?'No active registration':'Unverified',s.registered?'green':'purple'],
   ['Calibration',s.calibration?String(s.calibration):'No confirmed result',s.calibration?'cyan':'purple']
  ].map(([a,b,c])=>'<div class="step"><svg class="'+c+'"><use href="#star"/></svg><div><strong>'+a+'</strong><small>'+safe(b)+'</small></div></div>').join('');
@@ -174,7 +184,7 @@ $('closeDialog').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}};
 $('more').onclick=()=>dialog('Activity · SAST','<ol>'+eventRows(40)+'</ol>');
 $('about').onclick=()=>dialog('Data sources','<p><a target="_blank" rel="noopener" href="https://faucet.flop.network/limits">FLOP sponsorship limits ↗</a> update here every 20 seconds while this page is visible. The chart combines observed changes with sampled readings. Very short openings can be missed.</p><p><a target="_blank" rel="noopener" href="https://testnet.flopscan.io/">FLOPscan Testnet ↗</a> supplies miner registration, sessions and paid totals. Miner snapshots are scheduled every 15 minutes during the trial. GitHub scheduling and caching can add delay.</p><p>Times are South African Standard Time (UTC+2). Rental figures are estimates based on the scheduled run. Test FLOP have no guaranteed conversion value.</p>');
-$('statusButton').onclick=()=>dialog('Automatic registration','<p>Miner 02 was armed at 09:02 SAST on 17 December. The server checks every 20 seconds and can submit one sponsorship request before 11:56 SAST.</p><p>The worker checks the GPU, HTTPS endpoint and available stake again before submitting. An open reading does not guarantee acceptance.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
+$('statusButton').onclick=()=>dialog('Automatic registration','<p>Miner 02 was armed at 09:02 SAST on 17 December. The server can submit one sponsorship request before 11:56 SAST.</p><p>The queue counts miners awaiting calibration. Sponsorship also needs a free position. Positions still count toward the limit while their stake is unbonding.</p><p>The worker checks the GPU, HTTPS endpoint and sponsorship limits before submitting. An opening can close before the request arrives.</p><p>Registration, calibration and paid sessions are separate steps. This dashboard is read-only. It does not submit requests or control the GPU.</p>');
 all('.metric').forEach((b,i)=>b.onclick=()=>{
  const info=[
   ['Test FLOP earned','Only payments recorded as paid on settled compute channels are included. The total excludes the sponsor’s stake, operating funds and any future airdrop.'],
@@ -213,7 +223,7 @@ async function getGate(){
  try{
   const data=await read('https://faucet.flop.network/limits');
   const m=data.sponsor.miner,t=Date.parse(m.asOf);
-  if(data.network!=='testnet'||data.stale||m.stale||!valid(t)||t<gateTime||Date.now()-t>180000||t>Date.now()+30000||!valid(m.automatic.uncalibrated))throw Error();
+  if(data.network!=='testnet'||data.stale||m.stale||!valid(t)||t<gateTime||Date.now()-t>180000||t>Date.now()+30000||!valid(m.automatic.uncalibrated)||!valid(m.capacity.used)||!valid(m.capacity.max))throw Error();
   gateOpen=m.status==='open'&&m.automatic.open===true&&!data.signingHeld&&!m.signingHeld&&!data.claimService.signingHeld&&m.capacity.used<m.capacity.max&&m.automatic.uncalibrated<m.automatic.max&&m.dailyNewSponsorships.used<m.dailyNewSponsorships.limit&&Number(m.dailyStakeBudget.usedFlop)<Number(m.dailyStakeBudget.limitFlop);
   gate=m;gateTime=t;liveOK=true;
   const r=[Math.floor(Date.now()/1000),m.automatic.uncalibrated,Number(gateOpen)];
