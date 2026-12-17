@@ -195,6 +195,20 @@ function acceptStats(s){
  if(stats.asOf&&Date.parse(stats.asOf)>Date.parse(s.asOf))return;
  stats=s;drawData();
 }
+let apiTime=0;
+async function telemetry(){
+ // The raw CDN can keep serving a superseded snapshot across a branch update.
+ if(Date.now()-apiTime>4*minute){
+  apiTime=Date.now();
+  try{
+   const file=await read('https://api.github.com/repos/noodlespoodles/floppy/contents/stats.json?ref=telemetry');
+   if(file.encoding!=='base64'||file.size>900000)throw Error();
+   acceptStats(JSON.parse(atob(file.content)));
+   return;
+  }catch{}
+ }
+ acceptStats(await read('https://raw.githubusercontent.com/noodlespoodles/floppy/telemetry/stats.json'));
+}
 async function getGate(){
  try{
   const data=await read('https://faucet.flop.network/limits');
@@ -216,7 +230,7 @@ async function poll(force=false){
  if(!stats.asOf)calls.push(read('stats.json').then(acceptStats));
  if(force||Date.now()-lastStats>4*minute){
    lastStats=Date.now();
-   calls.push(read('https://raw.githubusercontent.com/noodlespoodles/floppy/telemetry/stats.json').then(acceptStats));
+   calls.push(telemetry());
  }
  await Promise.allSettled(calls);
  busy=false;drawData();setTimeout(()=>$('sync').classList.remove('busy'),460);
