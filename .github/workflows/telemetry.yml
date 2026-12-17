@@ -30,7 +30,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/contents/stats.json?ref=telemetry" > original.json
-          jq -er '.content | @base64d' original.json > previous.json
+          jq -er '.content' original.json | base64 --decode > previous.json
+          jq -e '.queue | type == "array"' previous.json >/dev/null
       - name: Collect aggregate metrics
         if: steps.window.outputs.open == 'yes'
         env:
