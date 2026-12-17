@@ -1,0 +1,46 @@
+name: Public testnet snapshot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 7-13 17 12 *'
+
+permissions:
+  contents: write
+concurrency: telemetry
+
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the UTC trial deadline
+        id: window
+        run: |
+          if [[ "$(date -u +%s)" -lt "$(date -ud '2026-12-17T14:00:00Z' +%s)" ]]; then
+            echo "open=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'yes'
+        with:
+          persist-credentials: false
+      - name: Read rolling history
+        if: steps.window.outputs.open == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/stats.json?ref=telemetry" > original.json
+          jq -er '.content | @base64d' original.json > previous.json
+      - name: Collect aggregate metrics
+        if: steps.window.outputs.open == 'yes'
+        env:
+          MINER_ADDRESS: ${{ secrets.MINER_ADDRESS }}
+        run: python3 -I -B tools/snapshot.py previous.json > next.json
+      - name: Update only the telemetry branch
+        if: steps.window.outputs.open == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -n --arg sha "$(jq -er '.sha' original.json)" --rawfile data next.json \
+            '{message:"Refresh public testnet metrics", branch:"telemetry", sha:$sha, content:($data | @base64)}' |
+            gh api --silent --method PUT "repos/$GITHUB_REPOSITORY/contents/stats.json" --input -
