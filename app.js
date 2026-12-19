@@ -201,14 +201,19 @@ $('plot').onpointerleave=$('plot').onblur=()=>{$('tooltip').hidden=true;if($('fo
 all('[data-range]').forEach(b=>b.onclick=()=>{range=Number(b.dataset.range);all('[data-range]').forEach(e=>e.setAttribute('aria-pressed',e===b));drawChart()});
 new ResizeObserver(drawChart).observe($('plot'));
 function navigate(){
- const tab=['sessions','network'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
+ const wasBuyer=document.body.dataset.page==='buyer';
+ const tab=['sessions','network','buyer'].includes(location.hash.slice(1))?location.hash.slice(1):'overview';
  all('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  all('.page').forEach(p=>p.hidden=p.id!==tab);
  document.body.dataset.page=tab;
+ document.title='FLOPPY • '+(tab==='buyer'?'Buyer':'Miner')+' dashboard';
+ buyerView.activate(tab==='buyer');
+ if(wasBuyer && tab!=='buyer')poll();
  requestAnimationFrame(drawChart);
 }
 all('nav a, .brand').forEach(a=>a.onclick=e=>{if(e.ctrlKey||e.metaKey)return;e.preventDefault();history.pushState(null,'',a.hash);navigate()});
 window.addEventListener('popstate',navigate);
+window.addEventListener('hashchange',navigate);
 function dialog(title,body){$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modal').showModal();$('modal').scrollTop=0}
 $('closeDialog').onclick=()=>$('modal').close();
 $('modal').onclick=e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}};
@@ -284,7 +289,14 @@ async function poll(force=false){
  await Promise.allSettled(calls);
  busy=false;drawData();setTimeout(()=>$('sync').classList.remove('busy'),460);
 }
-$('sync').onclick=()=>poll(true);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
-navigate();tick();poll();setInterval(tick,1000);
-setInterval(()=>{if(!document.hidden)poll()},20000);
+const minerAbout=$('about').onclick;
+$('about').onclick=()=>document.body.dataset.page==='buyer'?dialog('Buyer data',buyerView.sources):minerAbout();
+function refresh(force=false){
+ if(document.hidden)return;
+ if(document.body.dataset.page==='buyer')return buyerView.refresh(force);
+ return poll(force);
+}
+$('sync').onclick=()=>refresh(true);
+document.addEventListener('visibilitychange',()=>refresh());
+navigate();tick();if(document.body.dataset.page!=='buyer')refresh();setInterval(tick,1000);
+setInterval(()=>refresh(),20000);

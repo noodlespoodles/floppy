@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b0815">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Follow FLOP Testnet sponsorship, compute sessions and settled earnings for Miner 02.">
+<meta name="description" content="Follow FLOP Testnet mining, buyer balances, Agent vouchers, fees and compute sessions.">
 <title>FLOPPY • Miner dashboard</title>
 <link rel="icon" href="assets/drive.svg">
 <link rel="preload" href="assets/anton.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/acid.png" as="image">
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="buyer.css">
+<script src="buyer-art.js" defer></script>
+<script src="buyer.js" defer></script>
+<script src="app.js?v=buyer1" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
@@ -30,7 +33,7 @@
 </svg>
 <header><div class="shell top">
 <a aria-label="Floppy overview" class="brand" href="#overview"><img alt="" src="assets/drive.svg">FLOPPY</a>
-<nav aria-label="Main"><a href="#overview">Overview</a><a href="#sessions">Sessions</a><a href="#network">Network</a></nav>
+<nav aria-label="Main"><a href="#overview">Overview</a><a href="#sessions">Sessions</a><a href="#network">Network</a><a href="#buyer">Buyer</a></nav>
 <div class="controls">
 <button id="sync" title="Refresh public data" aria-label="Refresh public data"><svg><use href="#refresh"/></svg></button>
 <button id="trip" title="Toggle trip mode" aria-label="Trip mode" aria-pressed="false"><svg><use href="#spiral"/></svg><span>Trip mode</span></button>
@@ -67,7 +70,39 @@
 <div class="layout netlayout"><article class="box"><div class="boxhead"><div class="title"><svg class="green"><use href="#globe"/></svg><h2>Network capacity</h2></div><span class="meta" id="netTime"></span></div><div id="capacity"></div></article>
 <article class="box" id="route"><div class="title"><svg class="purple"><use href="#bars"/></svg><h2>Registration</h2></div><div id="steps"></div></article></div>
 </section>
-<footer><span id="updated">Connecting…</span><button id="about">Data sources <svg><use href="#arrow"/></svg></button></footer>
+<section class="page" id="buyer" aria-labelledby="buyerTitle" hidden>
+ <div class="poster">
+  <div id="cosmos" aria-hidden="true"></div>
+  <div class="posterCopy">
+   <div class="buyerKicker"><svg><use href="#star"/></svg>AGENT 01 <span>/</span> QWEN3-14B</div>
+   <h1 id="buyerTitle" aria-label="Buyer"><span aria-hidden="true">B</span><span aria-hidden="true">U</span><span aria-hidden="true">Y</span><span aria-hidden="true">E</span><span aria-hidden="true">R</span></h1>
+   <div class="buyerState"><i></i><span id="buyerStatus" role="status">Checking network</span></div>
+  </div>
+  <button type="button" id="motion" title="Pause artwork" aria-label="Pause artwork"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+ </div>
+ <div class="buyerSummary">
+  <h2>Buyer wallet</h2>
+  <span class="buyerFresh" id="buyerFresh">Checking balances…</span>
+ </div>
+ <div id="buyerNumbers"></div>
+ <div class="buyerLayout">
+  <article class="buyerPanel buyerHistory">
+   <div class="boxhead"><div class="title"><svg><use href="#stack"/></svg><h2>Channel history</h2></div><span class="pilotCount" id="pilotCount"></span></div>
+   <div class="trackJobs" id="trackJobs" aria-hidden="true"></div>
+   <div id="buyerRows">Checking channels…</div>
+   <p class="historyNote" id="historyNote"></p>
+  </article>
+  <article class="buyerPanel buyerFees">
+   <div class="boxhead"><div class="title"><svg><use href="#pulse"/></svg><h2>Fee multiplier</h2></div><span id="rateSource" class="rateSource">Checking</span></div>
+   <div class="dialRow">
+    <div class="feeDial"><svg viewBox="0 0 236 143" aria-hidden="true" id="feeScale"></svg><strong id="networkRate">—</strong></div>
+    <dl><div><dt>Fee limit</dt><dd>50×</dd></div><div><dt>Escrow</dt><dd>0.50</dd></div><div><dt id="budgetLabel">Job cap</dt><dd id="jobBudget">—</dd></div></dl>
+   </div>
+   <p id="budgetNote">Caps include escrow and a reserve for fees.</p>
+  </article>
+ </div>
+</section>
+<footer><span id="updated">Connecting…</span><span id="buyerUpdated">Checking buyer data…</span><button id="about">Data sources <svg><use href="#arrow"/></svg></button></footer>
 </main>
 <dialog id="modal"><div class="boxhead"><h2 id="modalTitle"></h2><button id="closeDialog" aria-label="Close dialog"><svg><use href="#close"/></svg></button></div><div id="modalBody"></div></dialog>
 <noscript>This dashboard needs JavaScript to read the public testnet.</noscript>

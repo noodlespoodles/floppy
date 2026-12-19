@@ -1,0 +1,50 @@
+name: Buyer readings
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
+
+permissions:
+  contents: write
+concurrency: buyer-readings
+
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the locked read client
+        run: npm ci --prefix tools --ignore-scripts --no-fund --no-audit
+      - name: Test public event handling
+        run: node --test tools/buyer.test.mjs
+      - name: Load previous confirmed buyer history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents?ref=telemetry" > files.json
+          if jq -e 'any(.[]; .name=="buyer.json")' files.json >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/buyer.json?ref=telemetry" > original.json
+            jq -er '.content' original.json | base64 --decode > previous.json
+          else
+            cp buyer.json previous.json
+            echo '{}' > original.json
+          fi
+      - name: Read public finalized balances and channel events
+        env:
+          BUYER_ADDRESS: ${{ secrets.BUYER_ADDRESS }}
+        run: node tools/buyer.mjs previous.json > next.json
+      - name: Publish only buyer metrics to the telemetry branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jq -n --slurpfile prior original.json --rawfile data next.json \
+            '{message:"Refresh buyer metrics",branch:"telemetry",content:($data | @base64)}
+             + ($prior[0] | if .sha then {sha} else {} end)' |
+            gh api --silent --method PUT "repos/$GITHUB_REPOSITORY/contents/buyer.json" --input -

@@ -2,7 +2,15 @@
 
 [Open the dashboard](https://noodlespoodles.github.io/floppy/)
 
-Read-only FLOP Testnet dashboard for a single compute worker. The trial runs on 17 December 2026, 07:56 to 15:56 SAST. Times use UTC+2. Click the spiral for Trip mode. Use the range buttons or arrow keys to inspect the queue.
+Read-only FLOP Testnet dashboard for the miner and [Buyer](https://noodlespoodles.github.io/floppy/#buyer). Times use SAST (UTC+2). Click the spiral for Trip mode. Use the range buttons or arrow keys to inspect the queue.
+
+## Buyer
+
+The Buyer tab shows available test FLOP, Agent vouchers, compute payments and network fees. Expand a channel for opening and closing fees. The public fee dial checks a finalized block every 20 seconds while visible. If the socket drops, the dial falls back to a dated snapshot. The fee threshold alone cannot establish worker availability or guarantee a purchase.
+
+The independent Buyer readings workflow runs on a 15-minute schedule. It uses the public account identifier in the repository secret `BUYER_ADDRESS` to read finalized balances. It checks public FLOPscan channel locations against chain events and publishes only selected numbers, dates and outcomes to `buyer.json` on the telemetry branch. The account identifier is omitted from the snapshot. Public amounts and timestamps can still be correlated with the chain. No signer, private host connection or model replies are needed. The bundled snapshot covers network interruptions. GitHub can delay scheduled runs.
+
+To run the collector tests locally, use `npm ci --prefix tools --ignore-scripts` and `node --test tools/buyer.test.mjs`.
 
 ## Data
 
